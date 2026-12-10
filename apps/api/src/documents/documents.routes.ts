@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import multer, { MulterError } from "multer";
 
 import { requireUser } from "../auth/sessions";
-import { downloadFile, uploadDocument } from "./documents.controller";
+import { downloadFile, listDocuments, uploadDocument } from "./documents.controller";
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -40,5 +40,6 @@ export const documentsRouter = Router();
 
 documentsRouter.use(requireUser);
 
+documentsRouter.get("/", listDocuments);
 documentsRouter.post("/", uploadLimit, receiveFile, uploadDocument);
 documentsRouter.get("/:id/file", downloadFile);

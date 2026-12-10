@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
@@ -78,4 +78,40 @@ export async function downloadFile(req: Request, res: Response) {
   res.type(found.mime);
   res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" });
   res.send(found.file);
+}
+
+export async function listDocuments(req: Request, res: Response) {
+  const rows = await db
+    .select({
+      id: documents.id,
+      name: documents.name,
+      createdAt: documents.createdAt,
+      currentVersionId: documents.currentVersionId,
+      version: {
+        id: documentVersions.id,
+        versionNo: documentVersions.versionNo,
+        mime: documentVersions.mime,
+        size: documentVersions.size,
+        status: documentVersions.status,
+        error: documentVersions.error,
+        summary: documentVersions.summary,
+        createdAt: documentVersions.createdAt,
+      },
+    })
+    .from(documents)
+    .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
+    .where(eq(documents.userId, req.userId!))
+    .orderBy(desc(documents.createdAt), desc(documentVersions.versionNo));
+
+  const byId = Map.groupBy(rows, (row) => row.id);
+
+  const list = [...byId.values()].map((versions) => {
+    const { id, name, createdAt, currentVersionId } = versions[0]!;
+    const current = versions.find((row) => row.version.id === currentVersionId)?.version ?? null;
+    const newest = versions[0]!.version;
+
+    return { id, name, createdAt, current, pending: newest.id === current?.id ? null : newest };
+  });
+
+  res.json({ documents: list });
 }

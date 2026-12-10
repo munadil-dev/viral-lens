@@ -30,6 +30,12 @@ function upload(cookie: string, name: string, content: Buffer | string) {
   return fetch(`${base}/documents`, { method: "POST", headers: { cookie }, body: form });
 }
 
+async function list(cookie: string) {
+  const res = await fetch(`${base}/documents`, { headers: { cookie } });
+
+  return { status: res.status, documents: res.ok ? (await res.json()).documents : undefined };
+}
+
 function download(cookie: string, id: string) {
   return fetch(`${base}/documents/${id}/file`, { headers: { cookie } });
 }
@@ -85,6 +91,20 @@ describe("documents", async () => {
   test("the same name twice is a 409 until versions exist", async () => {
     expect((await upload(owner, "twice.txt", "one")).status).toBe(202);
     expect((await upload(owner, "twice.txt", "two")).status).toBe(409);
+  });
+
+  test("the list shows only the user's own documents, without file bytes", async () => {
+    const reader = await signup();
+    const { document } = await (await upload(reader, "mine.txt", "Mine only.")).json();
+    const { status, documents } = await list(reader);
+
+    expect(status).toBe(200);
+    expect(documents).toHaveLength(1);
+    expect(documents[0]).toMatchObject({ id: document.id, name: "mine.txt", pending: null });
+    expect(documents[0].current).toMatchObject({ versionNo: 1, mime: "text/plain", size: 10 });
+    expect(documents[0].current).not.toHaveProperty("file");
+    expect((await list(stranger)).documents.some((doc: { id: string }) => doc.id === document.id)).toBe(false);
+    expect((await fetch(`${base}/documents`)).status).toBe(401);
   });
 
   test("uploading needs a session", async () => {
@@ -192,6 +212,11 @@ describe("ingestion", async () => {
 
         expect((await waitForStatus(document.versionId)).status).toBe("ready");
         expect(await summaryOf(document.versionId)).toBe("A short sales report.");
+        expect((await list(owner)).documents.find((doc: { id: string }) => doc.id === document.id).current).toMatchObject({
+          status: "ready",
+          error: null,
+          summary: "A short sales report.",
+        });
 
         const body = JSON.parse(calls[0]!.body as string);
         const user = body.messages[1].content as string;
