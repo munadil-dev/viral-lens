@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 
-const apiUrl = process.env.API_URL ?? "http://localhost:7860";
+import { apiUrl } from "./lib/api-url";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
   },

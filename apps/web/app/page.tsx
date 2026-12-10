@@ -1,22 +1,23 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { useEffect, useState } from "react";
+import { LogoutButton } from "@/components/logout-button";
+import { getCurrentUser } from "@/lib/session";
 
-type Status = "checking" | "ok" | "down";
+export default async function Home() {
+  const user = await getCurrentUser();
 
-export default function Home() {
-  const [status, setStatus] = useState<Status>("checking");
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((res) => setStatus(res.ok ? "ok" : "down"))
-      .catch(() => setStatus("down"));
-  }, []);
+  if (!user) redirect("/login");
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2">
-      <h1 className="text-2xl font-semibold">ViralLens</h1>
-      <p className="text-sm text-zinc-500">API: {status}</p>
+    <main className="mx-auto max-w-3xl px-4 py-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">ViralLens</h1>
+
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-muted-foreground">{user.email}</span>
+          <LogoutButton />
+        </div>
+      </header>
     </main>
   );
 }
