@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { documents, documentVersions } from "../db/schema";
 import { detectMime } from "./file-type";
+import { enqueueIngestion } from "./ingest";
 
 const MAX_NAME_LENGTH = 200;
 
@@ -50,6 +51,8 @@ export async function uploadDocument(req: Request, res: Response) {
 
     return;
   }
+
+  enqueueIngestion(created.versionId);
 
   res.status(202).json({ document: created });
 }

@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 
 import { authRouter } from "./auth/auth.routes";
 import { documentsRouter } from "./documents/documents.routes";
+import { logError } from "./log-error";
 
 export const app = express();
 
@@ -22,7 +23,7 @@ const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
   const status = typeof err?.status === "number" && err.status < 500 ? err.status : 500;
 
   if (status === 500) {
-    console.error(err);
+    logError(err);
   }
 
   res.status(status).json({ error: status === 500 ? "Something went wrong" : "Bad request" });

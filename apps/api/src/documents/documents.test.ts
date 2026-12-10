@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { asc, eq } from "drizzle-orm";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+
+import { db } from "../db";
+import { chunks, documentVersions } from "../db/schema";
 import { startTestServer } from "../test-server";
 import { MAX_UPLOAD_BYTES } from "./documents.routes";
 
@@ -85,4 +90,64 @@ describe("documents", async () => {
   test("uploading needs a session", async () => {
     expect((await upload("", "report.pdf", pdf)).status).toBe(401);
   });
+});
+
+async function tablePdf() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+
+  doc.addPage([600, 800]).drawText("Cover page with an introduction to the sales report.", { x: 50, y: 740, size: 11, font });
+
+  const page = doc.addPage([600, 800]);
+
+  page.drawText("Regional sales", { x: 50, y: 740, size: 18, font });
+
+  [["Region", "Units"], ["North", "1,234"], ["South", "987"]].forEach((row, r) =>
+    row.forEach((cell, c) => page.drawText(cell, { x: 50 + c * 150, y: 700 - r * 14, size: 11, font })),
+  );
+
+  return Buffer.from(await doc.save());
+}
+
+async function waitForStatus(versionId: string) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const [version] = await db
+      .select({ status: documentVersions.status, error: documentVersions.error })
+      .from(documentVersions)
+      .where(eq(documentVersions.id, versionId));
+
+    if (version!.status !== "processing") return version!;
+
+    await Bun.sleep(250);
+  }
+
+  throw new Error("ingestion timed out");
+}
+
+describe("ingestion", async () => {
+  const owner = await signup();
+
+  test("a table PDF becomes ready with paged, embedded chunks", async () => {
+    const { document } = await (await upload(owner, "sales.pdf", await tablePdf())).json();
+
+    expect(await waitForStatus(document.versionId)).toEqual({ status: "ready", error: null });
+
+    const rows = await db
+      .select({ pageStart: chunks.pageStart, heading: chunks.heading, text: chunks.text, embedding: chunks.embedding })
+      .from(chunks)
+      .where(eq(chunks.versionId, document.versionId))
+      .orderBy(asc(chunks.ord));
+
+    const table = rows.find((row) => row.text.includes("| North | 1,234 |"));
+
+    expect(rows[0]!.pageStart).toBe(1);
+    expect(table).toMatchObject({ pageStart: 2, heading: "Regional sales" });
+    expect(table!.embedding).toHaveLength(384);
+  }, 60_000);
+
+  test("an unreadable file fails with a user-safe message", async () => {
+    const { document } = await (await upload(owner, "broken.pdf", pdf)).json();
+
+    expect(await waitForStatus(document.versionId)).toEqual({ status: "failed", error: "Could not read this PDF." });
+  }, 60_000);
 });
