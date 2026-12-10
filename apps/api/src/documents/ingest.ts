@@ -6,9 +6,11 @@ import { chunks, documents, documentVersions } from "../db/schema";
 import { embed } from "../embeddings";
 import { logError } from "../log-error";
 import { ParseError, parseDocument } from "../parse";
+import { summarize } from "./summary";
 
 const EMBED_BATCH = 16;
 const INSERT_BATCH = 500;
+const SUMMARY_CHUNKS = 4;
 const FAILED = "Could not process this document. Try uploading it again.";
 const INTERRUPTED = "Processing was interrupted. Upload the file again.";
 
@@ -48,6 +50,18 @@ async function ingest(versionId: string) {
 
     await tx.update(documentVersions).set({ status: "ready" }).where(isProcessing(versionId));
   });
+
+  await saveSummary(versionId, version.name, pieces.slice(0, SUMMARY_CHUNKS).map((piece) => piece.text));
+}
+
+async function saveSummary(versionId: string, name: string, texts: string[]) {
+  try {
+    const summary = await summarize(name, texts);
+
+    if (summary) await db.update(documentVersions).set({ summary }).where(eq(documentVersions.id, versionId));
+  } catch (error) {
+    logError(error);
+  }
 }
 
 async function ingestOrFail(versionId: string) {
