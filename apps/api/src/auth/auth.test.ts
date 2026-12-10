@@ -101,6 +101,20 @@ describe("auth", () => {
     expect(res.status).toBe(400);
   });
 
+  test("the 6th failed login for one email is rate limited, even with a new session", async () => {
+    const target = `target-${crypto.randomUUID()}@example.com`;
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      cookie = "";
+
+      expect((await call("POST", "/auth/login", { email: target, password: "wrong-password" })).res.status).toBe(401);
+    }
+
+    const blocked = await call("POST", "/auth/login", { email: target.toUpperCase(), password: "wrong-password" });
+
+    expect(blocked.res.status).toBe(429);
+  });
+
   test("responses do not reveal the framework", async () => {
     const res = await fetch(`${base}/health`);
 

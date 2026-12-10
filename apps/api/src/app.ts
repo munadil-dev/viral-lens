@@ -6,6 +6,8 @@ export const app = express();
 
 app.disable("x-powered-by");
 
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 0));
+
 app.use(express.json({ limit: "10kb" }));
 
 app.get("/health", (_req, res) => {
