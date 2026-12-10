@@ -1,11 +1,11 @@
-const types = {
+export const mimeByExtension = {
   ".pdf": "application/pdf",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".txt": "text/plain",
   ".md": "text/markdown",
 } as const;
 
-type Extension = keyof typeof types;
+type Extension = keyof typeof mimeByExtension;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -31,7 +31,7 @@ const matchesContent: Record<Extension, (file: Buffer) => boolean> = {
 export function detectMime(name: string, file: Buffer) {
   const extension = name.slice(name.lastIndexOf(".")).toLowerCase();
 
-  if (!Object.hasOwn(types, extension)) return undefined;
+  if (!Object.hasOwn(mimeByExtension, extension)) return undefined;
 
-  return matchesContent[extension as Extension](file) ? types[extension as Extension] : undefined;
+  return matchesContent[extension as Extension](file) ? mimeByExtension[extension as Extension] : undefined;
 }
