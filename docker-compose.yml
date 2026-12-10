@@ -24,6 +24,7 @@ services:
         required: false
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/virallens
+      NODE_ENV: development
     ports:
       - "7860:7860"
     depends_on:

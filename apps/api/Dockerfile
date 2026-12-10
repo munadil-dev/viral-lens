@@ -16,6 +16,7 @@ RUN bun src/scripts/check-embeddings.ts && chown -R bun:bun /app
 
 USER bun
 
+ENV NODE_ENV=production
 ENV PORT=7860
 EXPOSE 7860
 

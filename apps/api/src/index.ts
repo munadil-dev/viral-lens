@@ -1,10 +1,4 @@
-import express from "express";
-
-const app = express();
-
-app.get("/health", (_req, res) => {
-  res.json({ ok: true });
-});
+import { app } from "./app";
 
 const port = Number(process.env.PORT ?? 7860);
 

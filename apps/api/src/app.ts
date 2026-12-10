@@ -1,0 +1,27 @@
+import express, { type ErrorRequestHandler } from "express";
+
+import { authRouter } from "./auth/auth.routes";
+
+export const app = express();
+
+app.disable("x-powered-by");
+
+app.use(express.json({ limit: "10kb" }));
+
+app.get("/health", (_req, res) => {
+  res.json({ ok: true });
+});
+
+app.use("/auth", authRouter);
+
+const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
+  const status = typeof err?.status === "number" && err.status < 500 ? err.status : 500;
+
+  if (status === 500) {
+    console.error(err);
+  }
+
+  res.status(status).json({ error: status === 500 ? "Something went wrong" : "Bad request" });
+};
+
+app.use(handleError);
