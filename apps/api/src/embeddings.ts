@@ -1,23 +1,31 @@
-import { pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import { AutoTokenizer, pipeline } from "@huggingface/transformers";
 
 export const EMBEDDING_DIM = 384;
 
 const MODEL = "Xenova/bge-small-en-v1.5";
 const MODEL_REVISION = "ea104dacec62c0de699686887e3f920caeb4f3e3";
 
-let extractor: Promise<FeatureExtractionPipeline> | undefined;
+function cached<T>(load: () => Promise<T>) {
+  let value: Promise<T> | undefined;
 
-function getExtractor() {
-  extractor ??= pipeline("feature-extraction", MODEL, {
-    revision: MODEL_REVISION,
-    dtype: "q8",
-  }).catch((error) => {
-    extractor = undefined;
+  return () => {
+    value ??= load().catch((error) => {
+      value = undefined;
 
-    throw error;
-  });
+      throw error;
+    });
 
-  return extractor;
+    return value;
+  };
+}
+
+const getExtractor = cached(() => pipeline("feature-extraction", MODEL, { revision: MODEL_REVISION, dtype: "q8" }));
+const getTokenizer = cached(() => AutoTokenizer.from_pretrained(MODEL, { revision: MODEL_REVISION }));
+
+export async function getTokenCounter() {
+  const tokenizer = await getTokenizer();
+
+  return (text: string) => tokenizer.encode(text, { add_special_tokens: false }).length;
 }
 
 export async function embed(texts: string[]): Promise<number[][]> {
