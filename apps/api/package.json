@@ -3,18 +3,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/index.ts",
-    "start": "bun src/index.ts",
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "start": "bun src/db/migrate.ts && bun src/index.ts",
     "typecheck": "tsc --noEmit",
-    "check:embeddings": "bun src/scripts/check-embeddings.ts"
+    "check:embeddings": "bun src/scripts/check-embeddings.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun --env-file=../../.env src/db/migrate.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
-    "express": "^5.3.0"
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "@types/express": "^5.0.6",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2"
   }
 }

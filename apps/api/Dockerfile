@@ -19,4 +19,4 @@ USER bun
 ENV PORT=7860
 EXPOSE 7860
 
-CMD ["bun", "src/index.ts"]
+CMD ["bun", "run", "start"]
