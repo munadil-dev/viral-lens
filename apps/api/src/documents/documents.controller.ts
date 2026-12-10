@@ -139,6 +139,25 @@ export async function downloadFile(req: Request, res: Response) {
   res.send(found.file);
 }
 
+export async function deleteDocument(req: Request, res: Response) {
+  const id = z.uuid().safeParse(req.params.id);
+
+  const [deleted] = id.success
+    ? await db
+        .delete(documents)
+        .where(and(eq(documents.id, id.data), eq(documents.userId, req.userId!)))
+        .returning({ id: documents.id })
+    : [];
+
+  if (!deleted) {
+    res.status(404).json({ error: "Not found" });
+
+    return;
+  }
+
+  res.status(204).end();
+}
+
 export async function listDocuments(req: Request, res: Response) {
   const rows = await db
     .select({

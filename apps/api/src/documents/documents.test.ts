@@ -1,10 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { asc, count, eq } from "drizzle-orm";
+import { asc, count, eq, inArray } from "drizzle-orm";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { db } from "../db";
-import { chunks, documentVersions } from "../db/schema";
+import { chunks, documents, documentVersions } from "../db/schema";
 import { startTestServer } from "../test-server";
 import { MAX_UPLOAD_BYTES } from "./documents.routes";
 
@@ -42,6 +42,10 @@ function replace(cookie: string, id: string, name: string, content: Buffer | str
   form.append("file", new Blob([typeof content === "string" ? content : new Uint8Array(content)]), name);
 
   return fetch(`${base}/documents/${id}/versions`, { method: "POST", headers: { cookie }, body: form });
+}
+
+function remove(cookie: string, id: string) {
+  return fetch(`${base}/documents/${id}`, { method: "DELETE", headers: { cookie } });
 }
 
 function download(cookie: string, id: string) {
@@ -319,5 +323,58 @@ describe("versions", async () => {
     expect((await replace(stranger, document.id, "typed.txt", "Stolen.")).status).toBe(404);
     expect((await replace(owner, crypto.randomUUID(), "typed.txt", "Missing.")).status).toBe(404);
     expect((await countRows(document.versionId)).versions).toBe(1);
+  }, 60_000);
+});
+
+async function countDocument(documentId: string, versionIds: string[]) {
+  const [docs] = await db.select({ n: count() }).from(documents).where(eq(documents.id, documentId));
+  const [versions] = await db.select({ n: count() }).from(documentVersions).where(eq(documentVersions.documentId, documentId));
+  const [pieces] = await db.select({ n: count() }).from(chunks).where(inArray(chunks.versionId, versionIds));
+
+  return { documents: docs!.n, versions: versions!.n, chunks: pieces!.n };
+}
+
+describe("delete", async () => {
+  const owner = await signup();
+  const stranger = await signup();
+
+  test("delete removes the document, every version, file and chunk", async () => {
+    const { document: v1 } = await (await upload(owner, "gone.pdf", await tablePdf())).json();
+
+    expect((await waitForStatus(v1.versionId)).status).toBe("ready");
+
+    const { document: v2 } = await (await replace(owner, v1.id, "gone.pdf", pdf)).json();
+
+    expect((await waitForStatus(v2.versionId)).status).toBe("failed");
+    expect(await countDocument(v1.id, [v1.versionId, v2.versionId])).toMatchObject({ documents: 1, versions: 2 });
+
+    expect((await remove(owner, v1.id)).status).toBe(204);
+    expect(await countDocument(v1.id, [v1.versionId, v2.versionId])).toEqual({ documents: 0, versions: 0, chunks: 0 });
+    expect((await download(owner, v1.id)).status).toBe(404);
+    expect((await list(owner)).documents.some((doc: { id: string }) => doc.id === v1.id)).toBe(false);
+    expect((await remove(owner, v1.id)).status).toBe(404);
+  }, 60_000);
+
+  test("another user's delete is a 404 and changes nothing", async () => {
+    const { document } = await (await upload(owner, "kept.txt", "Kept text.")).json();
+
+    await waitForStatus(document.versionId);
+
+    expect((await remove(stranger, document.id)).status).toBe(404);
+    expect((await remove(owner, "not-a-uuid")).status).toBe(404);
+    expect((await fetch(`${base}/documents/${document.id}`, { method: "DELETE" })).status).toBe(401);
+    expect((await countDocument(document.id, [document.versionId])).documents).toBe(1);
+  }, 60_000);
+
+  test("deleting while processing leaves no chunks behind", async () => {
+    const { document } = await (await upload(owner, "racing.pdf", await tablePdf())).json();
+
+    expect((await remove(owner, document.id)).status).toBe(204);
+
+    const { document: after } = await (await upload(owner, "after.txt", "Queued after.")).json();
+
+    await waitForStatus(after.versionId);
+
+    expect(await countDocument(document.id, [document.versionId])).toEqual({ documents: 0, versions: 0, chunks: 0 });
   }, 60_000);
 });
