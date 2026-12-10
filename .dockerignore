@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/dist
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+.git
+AGENTS.md
+**/AGENTS.md
