@@ -1,13 +1,8 @@
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { describe, expect, test } from "bun:test";
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { startTestServer } from "../test-server";
 
-import { app } from "../app";
-import { client } from "../db";
-
-let server: Server;
-let base: string;
+const base = await startTestServer();
 let cookie = "";
 
 async function call(method: string, path: string, body?: unknown) {
@@ -25,16 +20,6 @@ async function call(method: string, path: string, body?: unknown) {
 
   return { res, setCookie };
 }
-
-beforeAll(() => {
-  server = app.listen(0);
-  base = `http://localhost:${(server.address() as AddressInfo).port}`;
-});
-
-afterAll(async () => {
-  server.close();
-  await client.end();
-});
 
 describe("auth", () => {
   const email = `Test-${crypto.randomUUID()}@Example.com`;
