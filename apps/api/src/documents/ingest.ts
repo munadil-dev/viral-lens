@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 import { chunkDocument, embeddingInput } from "../chunk/chunk";
 import { db } from "../db";
@@ -48,7 +48,18 @@ async function ingest(versionId: string) {
       await tx.insert(chunks).values(rows.slice(i, i + INSERT_BATCH));
     }
 
-    await tx.update(documentVersions).set({ status: "ready" }).where(isProcessing(versionId));
+    const [ready] = await tx
+      .update(documentVersions)
+      .set({ status: "ready" })
+      .where(isProcessing(versionId))
+      .returning({ documentId: documentVersions.documentId });
+
+    if (!ready) return;
+
+    await tx.update(documents).set({ currentVersionId: versionId }).where(eq(documents.id, ready.documentId));
+    await tx
+      .delete(documentVersions)
+      .where(and(eq(documentVersions.documentId, ready.documentId), ne(documentVersions.id, versionId)));
   });
 
   await saveSummary(versionId, version.name, pieces.slice(0, SUMMARY_CHUNKS).map((piece) => piece.text));

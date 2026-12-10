@@ -75,7 +75,10 @@ export const documentVersions = pgTable(
     summary: text(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex().on(t.documentId, t.versionNo)],
+  (t) => [
+    uniqueIndex().on(t.documentId, t.versionNo),
+    uniqueIndex("document_versions_one_processing").on(t.documentId).where(sql`${t.status} = 'processing'`),
+  ],
 );
 
 export const chunks = pgTable(

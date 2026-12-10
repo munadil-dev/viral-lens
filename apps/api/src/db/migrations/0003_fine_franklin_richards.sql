@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "document_versions_one_processing" ON "document_versions" USING btree ("document_id") WHERE "document_versions"."status" = 'processing';

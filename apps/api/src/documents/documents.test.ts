@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { asc, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { db } from "../db";
@@ -34,6 +34,14 @@ async function list(cookie: string) {
   const res = await fetch(`${base}/documents`, { headers: { cookie } });
 
   return { status: res.status, documents: res.ok ? (await res.json()).documents : undefined };
+}
+
+function replace(cookie: string, id: string, name: string, content: Buffer | string) {
+  const form = new FormData();
+
+  form.append("file", new Blob([typeof content === "string" ? content : new Uint8Array(content)]), name);
+
+  return fetch(`${base}/documents/${id}/versions`, { method: "POST", headers: { cookie }, body: form });
 }
 
 function download(cookie: string, id: string) {
@@ -86,11 +94,6 @@ describe("documents", async () => {
 
   test("a file over 20MB is a 413", async () => {
     expect((await upload(owner, "big.txt", Buffer.alloc(MAX_UPLOAD_BYTES + 1, "a"))).status).toBe(413);
-  });
-
-  test("the same name twice is a 409 until versions exist", async () => {
-    expect((await upload(owner, "twice.txt", "one")).status).toBe(202);
-    expect((await upload(owner, "twice.txt", "two")).status).toBe(409);
   });
 
   test("the list shows only the user's own documents, without file bytes", async () => {
@@ -242,4 +245,79 @@ describe("ingestion", async () => {
       },
     ),
   60_000);
+});
+
+async function countRows(versionId: string) {
+  const [versions] = await db.select({ n: count() }).from(documentVersions).where(eq(documentVersions.id, versionId));
+  const [pieces] = await db.select({ n: count() }).from(chunks).where(eq(chunks.versionId, versionId));
+
+  return { versions: versions!.n, chunks: pieces!.n };
+}
+
+describe("versions", async () => {
+  const owner = await signup();
+  const stranger = await signup();
+
+  test("the same name makes v2, and v2 ready leaves zero v1 rows", async () => {
+    const { document: v1 } = await (await upload(owner, "policy.txt", "First policy text.")).json();
+
+    expect((await waitForStatus(v1.versionId)).status).toBe("ready");
+    expect((await countRows(v1.versionId)).chunks).toBeGreaterThan(0);
+
+    const res = await upload(owner, "policy.txt", "Second policy text.");
+    const { document: v2 } = await res.json();
+
+    expect(res.status).toBe(202);
+    expect(v2).toMatchObject({ id: v1.id, versionNo: 2, status: "processing" });
+    expect((await waitForStatus(v2.versionId)).status).toBe("ready");
+
+    const listed = (await list(owner)).documents.filter((doc: { name: string }) => doc.name === "policy.txt");
+
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ id: v1.id, current: { versionNo: 2, status: "ready" }, pending: null });
+    expect(await countRows(v1.versionId)).toEqual({ versions: 0, chunks: 0 });
+    expect((await countRows(v2.versionId)).chunks).toBeGreaterThan(0);
+    expect(await (await download(owner, v1.id)).text()).toBe("Second policy text.");
+  }, 60_000);
+
+  test("a failed v2 leaves v1 current and searchable", async () => {
+    const { document: v1 } = await (await upload(owner, "sales.pdf", await tablePdf())).json();
+
+    expect((await waitForStatus(v1.versionId)).status).toBe("ready");
+
+    const { document: v2 } = await (await replace(owner, v1.id, "anything.pdf", pdf)).json();
+
+    expect(v2).toMatchObject({ id: v1.id, name: "sales.pdf", versionNo: 2 });
+    expect(await waitForStatus(v2.versionId)).toEqual({ status: "failed", error: "Could not read this PDF." });
+
+    const [listed] = (await list(owner)).documents.filter((doc: { id: string }) => doc.id === v1.id);
+
+    expect(listed).toMatchObject({ current: { versionNo: 1, status: "ready" }, pending: { versionNo: 2, status: "failed" } });
+    expect((await countRows(v1.versionId)).chunks).toBeGreaterThan(0);
+  }, 60_000);
+
+  test("a second version while one is processing is a 409", async () => {
+    const { document } = await (await upload(owner, "busy.txt", "Busy text.")).json();
+
+    await waitForStatus(document.versionId);
+    await db.update(documentVersions).set({ status: "processing" }).where(eq(documentVersions.id, document.versionId));
+
+    try {
+      expect((await upload(owner, "busy.txt", "Other text.")).status).toBe(409);
+      expect((await replace(owner, document.id, "busy.txt", "Other text.")).status).toBe(409);
+    } finally {
+      await db.update(documentVersions).set({ status: "ready" }).where(eq(documentVersions.id, document.versionId));
+    }
+  }, 60_000);
+
+  test("replace needs the same file type and your own document", async () => {
+    const { document } = await (await upload(owner, "typed.txt", "Typed text.")).json();
+
+    await waitForStatus(document.versionId);
+
+    expect((await replace(owner, document.id, "typed.txt", Buffer.from([0x68, 0x00, 0x69]))).status).toBe(400);
+    expect((await replace(stranger, document.id, "typed.txt", "Stolen.")).status).toBe(404);
+    expect((await replace(owner, crypto.randomUUID(), "typed.txt", "Missing.")).status).toBe(404);
+    expect((await countRows(document.versionId)).versions).toBe(1);
+  }, 60_000);
 });

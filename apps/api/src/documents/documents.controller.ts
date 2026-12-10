@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Request, Response } from "express";
 import { z } from "zod";
 
@@ -15,6 +15,40 @@ function cleanName(originalName: string) {
   return base.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(-MAX_NAME_LENGTH);
 }
 
+type Executor = Pick<typeof db, "insert">;
+
+async function addVersion(executor: Executor, documentId: string, mime: string, file: Buffer) {
+  const [version] = await executor
+    .insert(documentVersions)
+    .values({
+      documentId,
+      versionNo: sql`(select coalesce(max(${documentVersions.versionNo}), 0) + 1 from ${documentVersions} where ${documentVersions.documentId} = ${documentId})`,
+      mime,
+      size: file.length,
+      file,
+    })
+    .onConflictDoNothing()
+    .returning({ id: documentVersions.id, versionNo: documentVersions.versionNo, status: documentVersions.status });
+
+  return version;
+}
+
+function accepted(
+  res: Response,
+  document: { id: string; name: string },
+  version: { id: string; versionNo: number; status: string } | undefined,
+) {
+  if (!version) {
+    res.status(409).json({ error: "A version of this document is still processing" });
+
+    return;
+  }
+
+  enqueueIngestion(version.id);
+
+  res.status(202).json({ document: { ...document, versionId: version.id, versionNo: version.versionNo, status: version.status } });
+}
+
 export async function uploadDocument(req: Request, res: Response) {
   const name = req.file ? cleanName(req.file.originalname) : "";
   const mime = req.file && name ? detectMime(name, req.file.buffer) : undefined;
@@ -27,34 +61,59 @@ export async function uploadDocument(req: Request, res: Response) {
 
   const { buffer } = req.file;
 
-  const created = await db.transaction(async (tx) => {
-    const [document] = await tx
+  const { documentId, version } = await db.transaction(async (tx) => {
+    const [created] = await tx
       .insert(documents)
       .values({ userId: req.userId!, name })
       .onConflictDoNothing()
       .returning({ id: documents.id });
 
-    if (!document) return undefined;
+    const [document] = created
+      ? [created]
+      : await tx
+          .select({ id: documents.id })
+          .from(documents)
+          .where(and(eq(documents.userId, req.userId!), eq(documents.name, name)));
 
-    const [version] = await tx
-      .insert(documentVersions)
-      .values({ documentId: document.id, versionNo: 1, mime, size: buffer.length, file: buffer })
-      .returning({ id: documentVersions.id, status: documentVersions.status });
+    if (!document) return { documentId: "", version: undefined };
 
-    await tx.update(documents).set({ currentVersionId: version!.id }).where(eq(documents.id, document.id));
+    const version = await addVersion(tx, document.id, mime, buffer);
 
-    return { id: document.id, name, versionId: version!.id, status: version!.status };
+    if (created && version) {
+      await tx.update(documents).set({ currentVersionId: version.id }).where(eq(documents.id, document.id));
+    }
+
+    return { documentId: document.id, version };
   });
 
-  if (!created) {
-    res.status(409).json({ error: "A document with this name already exists" });
+  accepted(res, { id: documentId, name }, version);
+}
+
+export async function replaceDocument(req: Request, res: Response) {
+  const id = z.uuid().safeParse(req.params.id);
+
+  const [document] = id.success
+    ? await db
+        .select({ id: documents.id, name: documents.name })
+        .from(documents)
+        .where(and(eq(documents.id, id.data), eq(documents.userId, req.userId!)))
+    : [];
+
+  if (!document) {
+    res.status(404).json({ error: "Not found" });
 
     return;
   }
 
-  enqueueIngestion(created.versionId);
+  const mime = req.file ? detectMime(document.name, req.file.buffer) : undefined;
 
-  res.status(202).json({ document: created });
+  if (!req.file || !mime) {
+    res.status(400).json({ error: "Upload a file of the same type as the document" });
+
+    return;
+  }
+
+  accepted(res, document, await addVersion(db, document.id, mime, req.file.buffer));
 }
 
 export async function downloadFile(req: Request, res: Response) {
