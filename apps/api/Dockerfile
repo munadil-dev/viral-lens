@@ -12,7 +12,7 @@ COPY apps/api/src apps/api/src
 
 WORKDIR /app/apps/api
 
-RUN bun src/scripts/download-model.ts && bun src/scripts/check-embeddings.ts && chown -R bun:bun /app
+RUN bun src/scripts/download-model.ts && chown -R bun:bun /app
 
 USER bun
 

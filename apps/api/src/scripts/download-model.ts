@@ -1,6 +1,6 @@
 import { MODEL, MODEL_DIR, MODEL_REVISION } from "../embeddings";
 
-const FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"];
+const FILES = ["config.json", "tokenizer.json", "tokenizer_config.json"];
 
 for (const file of FILES) {
   const res = await fetch(`https://huggingface.co/${MODEL}/resolve/${MODEL_REVISION}/${file}`);
@@ -10,4 +10,4 @@ for (const file of FILES) {
   await Bun.write(`${MODEL_DIR}${MODEL}/${file}`, res);
 }
 
-console.log(`model saved to ${MODEL_DIR}`);
+console.log(`tokenizer saved to ${MODEL_DIR}`);

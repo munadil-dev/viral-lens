@@ -6,7 +6,7 @@
     "dev": "bun --env-file=../../.env --watch src/index.ts",
     "start": "bun src/db/migrate.ts && bun src/index.ts",
     "typecheck": "tsc --noEmit",
-    "check:embeddings": "bun src/scripts/check-embeddings.ts",
+    "check:embeddings": "bun --env-file=../../.env src/scripts/check-embeddings.ts",
     "test": "bun --env-file=../../.env test",
     "eval": "bun --env-file=../../.env src/eval/eval.ts",
     "db:generate": "drizzle-kit generate",

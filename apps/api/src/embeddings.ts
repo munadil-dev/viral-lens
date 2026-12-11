@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { AutoTokenizer, env, pipeline } from "@huggingface/transformers";
+import { AutoTokenizer, env } from "@huggingface/transformers";
 
 export const EMBEDDING_DIM = 384;
 
@@ -27,7 +27,6 @@ function cached<T>(load: () => Promise<T>) {
   };
 }
 
-const getExtractor = cached(() => pipeline("feature-extraction", MODEL, { revision: MODEL_REVISION, dtype: "q8" }));
 const getTokenizer = cached(() => AutoTokenizer.from_pretrained(MODEL, { revision: MODEL_REVISION }));
 
 export async function getTokenCounter() {
@@ -37,10 +36,22 @@ export async function getTokenCounter() {
 }
 
 export async function embed(texts: string[]): Promise<number[][]> {
-  const run = await getExtractor();
-  const output = await run(texts, { pooling: "cls", normalize: true });
+  const { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } = process.env;
 
-  return output.tolist() as number[][];
+  if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required");
+
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/baai/bge-small-en-v1.5`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ text: texts, pooling: "cls" }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!res.ok) throw new Error(`embedding request failed: ${res.status}`);
+
+  const { result } = (await res.json()) as { result: { data: number[][] } };
+
+  return result.data;
 }
 
 const QUERY_PREFIX = "Represent this sentence for searching relevant passages: ";
