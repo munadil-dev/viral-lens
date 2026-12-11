@@ -130,3 +130,44 @@
     @apply font-sans;
   }
 }
+@layer components {
+  .markdown > * + * {
+    @apply mt-3;
+  }
+
+  .markdown :is(ul, ol) {
+    @apply space-y-1 pl-5;
+  }
+
+  .markdown ul {
+    @apply list-disc;
+  }
+
+  .markdown ol {
+    @apply list-decimal;
+  }
+
+  .markdown :is(h1, h2, h3, h4) {
+    @apply font-semibold;
+  }
+
+  .markdown code {
+    @apply rounded bg-muted px-1 py-0.5 text-[0.8em];
+  }
+
+  .markdown pre {
+    @apply overflow-x-auto rounded-lg bg-muted p-3;
+  }
+
+  .markdown table {
+    @apply block overflow-x-auto text-left;
+  }
+
+  .markdown :is(th, td) {
+    @apply border px-2 py-1;
+  }
+
+  .markdown blockquote {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+}

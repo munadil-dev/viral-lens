@@ -3,16 +3,7 @@
 import { FileText, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDelete } from "@/components/confirm-delete";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiError } from "@/lib/api";
@@ -42,7 +33,7 @@ function fileProblem(file: File, extension?: string) {
   if (file.size > MAX_BYTES) return `${file.name} is larger than 20MB`;
 }
 
-export function DocumentsSidebar() {
+export function DocumentsSidebar({ onDeleted }: { onDeleted: () => void }) {
   const [documents, setDocuments] = useState<DocumentItem[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +95,9 @@ export function DocumentsSidebar() {
     run(async () => {
       const res = await fetch(`/api/documents/${doc.id}`, { method: "DELETE" }).catch(() => null);
 
-      if (!res?.ok) setError(await apiError(res));
+      if (!res?.ok) return setError(await apiError(res));
+
+      onDeleted();
     });
 
   function onDrop(event: DragEvent) {
@@ -114,7 +107,7 @@ export function DocumentsSidebar() {
   }
 
   return (
-    <aside
+    <section
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -123,7 +116,7 @@ export function DocumentsSidebar() {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}
       onDrop={onDrop}
-      className={cn("flex min-h-0 flex-col gap-3 border-r p-4", dragging && "bg-muted ring-2 ring-ring ring-inset")}
+      className={cn("flex min-h-0 flex-1 flex-col gap-3 p-4", dragging && "bg-muted ring-2 ring-ring ring-inset")}
     >
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Documents</h2>
@@ -165,7 +158,7 @@ export function DocumentsSidebar() {
           <DocumentRow key={doc.id} doc={doc} busy={busy} onReplace={(file) => replace(doc, file)} onDelete={() => remove(doc)} />
         ))}
       </div>
-    </aside>
+    </section>
   );
 }
 
@@ -250,28 +243,15 @@ function DocumentRow({
           }}
         />
 
-        <AlertDialog>
-          <AlertDialogTrigger render={<Button size="xs" variant="ghost" disabled={busy} />}>
-            <Trash2 />
-            Delete
-          </AlertDialogTrigger>
-
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete {doc.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This removes the file, every version, and its quoted snippets in past answers. It cannot be undone.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogCancel variant="destructive" onClick={onDelete}>
-                Delete
-              </AlertDialogCancel>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDelete
+          title={`Delete ${doc.name}?`}
+          description="This removes the file, every version, and its quoted snippets in past answers. It cannot be undone."
+          onConfirm={onDelete}
+          trigger={<Button size="xs" variant="ghost" disabled={busy} />}
+        >
+          <Trash2 />
+          Delete
+        </ConfirmDelete>
       </div>
     </div>
   );

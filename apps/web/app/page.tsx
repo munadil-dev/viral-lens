@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { DocumentsSidebar } from "@/components/documents-sidebar";
 import { LogoutButton } from "@/components/logout-button";
+import { Workspace } from "@/components/workspace";
 import { getCurrentUser } from "@/lib/session";
 
 export default async function Home() {
@@ -20,13 +20,7 @@ export default async function Home() {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[20rem_1fr]">
-        <DocumentsSidebar />
-
-        <main className="flex items-center justify-center p-6 text-sm text-muted-foreground">
-          Upload documents on the left. Chat comes next.
-        </main>
-      </div>
+      <Workspace />
     </div>
   );
 }
