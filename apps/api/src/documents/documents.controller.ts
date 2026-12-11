@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { db } from "../db";
-import { documents, documentVersions } from "../db/schema";
+import { conversations, documents, documentVersions, messages } from "../db/schema";
 import { detectMime } from "./file-type";
 import { enqueueIngestion } from "./ingest";
 
@@ -139,14 +139,39 @@ export async function downloadFile(req: Request, res: Response) {
   res.send(found.file);
 }
 
+async function stripCitations(executor: Pick<typeof db, "execute">, userId: string, documentId: string) {
+  await executor.execute(sql`
+    update ${messages} m
+    set citations = (
+      select jsonb_agg(
+        case when c->>'documentId' = ${documentId} then jsonb_build_object('n', c->'n', 'removed', true) else c end
+        order by i
+      )
+      from jsonb_array_elements(m.citations) with ordinality as e(c, i)
+    )
+    from ${conversations} cv
+    where cv.id = m.conversation_id
+      and cv.user_id = ${userId}
+      and m.citations @> ${JSON.stringify([{ documentId }])}::jsonb
+  `);
+}
+
 export async function deleteDocument(req: Request, res: Response) {
   const id = z.uuid().safeParse(req.params.id);
 
   const [deleted] = id.success
-    ? await db
-        .delete(documents)
-        .where(and(eq(documents.id, id.data), eq(documents.userId, req.userId!)))
-        .returning({ id: documents.id })
+    ? await db.transaction(async (tx) => {
+        const rows = await tx
+          .delete(documents)
+          .where(and(eq(documents.id, id.data), eq(documents.userId, req.userId!)))
+          .returning({ id: documents.id });
+
+        if (rows.length) {
+          await stripCitations(tx, req.userId!, id.data);
+        }
+
+        return rows;
+      })
     : [];
 
   if (!deleted) {

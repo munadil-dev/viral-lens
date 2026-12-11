@@ -5,6 +5,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -107,4 +108,46 @@ export const chunks = pgTable(
     index().using("hnsw", t.embedding.op("vector_cosine_ops")),
     index().using("gin", t.tsv),
   ],
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId, t.createdAt)],
+);
+
+export type Citation =
+  | {
+      n: number;
+      documentId: string;
+      name: string;
+      pageStart: number | null;
+      pageEnd: number | null;
+      heading: string | null;
+      text: string;
+    }
+  | { n: number; removed: true };
+
+export const messageRole = pgEnum("message_role", ["user", "assistant"]);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    conversationId: uuid()
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: messageRole().notNull(),
+    content: text().notNull(),
+    citations: jsonb().$type<Citation[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.conversationId, t.createdAt), index().using("gin", t.citations.op("jsonb_path_ops"))],
 );

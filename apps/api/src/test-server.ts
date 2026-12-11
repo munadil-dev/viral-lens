@@ -16,3 +16,13 @@ export async function startTestServer() {
 
   return `http://localhost:${(server.address() as AddressInfo).port}`;
 }
+
+export async function signup(base: string) {
+  const res = await fetch(`${base}/auth/signup`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: `test-${crypto.randomUUID()}@example.com`, password: "correct-horse-battery" }),
+  });
+
+  return res.headers.get("set-cookie")!.split(";")[0]!;
+}

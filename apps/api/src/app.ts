@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 
 import { authRouter } from "./auth/auth.routes";
+import { conversationsRouter } from "./conversations/conversations.routes";
 import { documentsRouter } from "./documents/documents.routes";
 import { logError } from "./log-error";
 
@@ -18,6 +19,7 @@ app.get("/health", (_req, res) => {
 
 app.use("/auth", authRouter);
 app.use("/documents", documentsRouter);
+app.use("/conversations", conversationsRouter);
 
 const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
   const status = typeof err?.status === "number" && err.status < 500 ? err.status : 500;

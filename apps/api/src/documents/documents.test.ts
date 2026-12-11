@@ -5,22 +5,14 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { db } from "../db";
 import { chunks, documents, documentVersions } from "../db/schema";
-import { startTestServer } from "../test-server";
+import { signup as signupAt, startTestServer } from "../test-server";
 import { MAX_UPLOAD_BYTES } from "./documents.routes";
 
 const base = await startTestServer();
 
+const signup = () => signupAt(base);
+
 const pdf = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
-
-async function signup() {
-  const res = await fetch(`${base}/auth/signup`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: `docs-${crypto.randomUUID()}@example.com`, password: "correct-horse-battery" }),
-  });
-
-  return res.headers.get("set-cookie")!.split(";")[0]!;
-}
 
 function upload(cookie: string, name: string, content: Buffer | string) {
   const form = new FormData();
