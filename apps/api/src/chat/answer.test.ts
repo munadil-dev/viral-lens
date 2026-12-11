@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { GroqBusyError } from "../groq";
-import { withGroq } from "../test-server";
-import { answer, buildMessages, cite, NOT_FOUND } from "./answer";
+import { groqBusy, groqStream, withGroq } from "../test-server";
+import { buildMessages, cite, isGrounded, NOT_FOUND, startAnswer } from "./answer";
 
 function hit(n: number, similarity: number, text = `Fact number ${n}.`) {
   return {
@@ -19,7 +19,6 @@ function hit(n: number, similarity: number, text = `Fact number ${n}.`) {
 
 const hits = [hit(1, 0.8), hit(2, 0.7), hit(3, 0.6)];
 
-const groqReply = (content: string) => () => Response.json({ choices: [{ message: { content } }] });
 
 describe("cite", () => {
   test("keeps valid markers and maps them to their sources", () => {
@@ -73,46 +72,56 @@ describe("buildMessages", () => {
   });
 });
 
-describe("answer", () => {
-  test("weak retrieval refuses without calling Groq", () =>
-    withGroq(groqReply("Should not be used [1]."), async (calls) => {
-      expect(await answer("Capital of France?", [hit(1, 0.4), hit(2, 0.3)])).toEqual({ text: NOT_FOUND, citations: [] });
-      expect(await answer("Anything?", [])).toEqual({ text: NOT_FOUND, citations: [] });
-      expect(calls).toHaveLength(0);
-    }));
+describe("isGrounded", () => {
+  test("needs one hit at or above the threshold", () => {
+    expect(isGrounded([hit(1, 0.4), hit(2, 0.49)])).toBe(false);
+    expect(isGrounded([hit(1, 0.4), hit(2, 0.5)])).toBe(true);
+    expect(isGrounded([])).toBe(false);
+  });
+});
 
-  test("a grounded question is answered with citations", () =>
-    withGroq(groqReply("It is 25 days [1]."), async (calls) => {
-      const result = await answer("How much leave?", hits);
+describe("startAnswer", () => {
+  const collect = async (tokens: AsyncIterable<string>) => {
+    let text = "";
 
-      expect(result.text).toBe("It is 25 days [1].");
-      expect(result.citations).toHaveLength(1);
-      expect(JSON.parse(calls[0]!.body as string).model).toBe("openai/gpt-oss-120b");
-    }));
+    for await (const token of tokens) text += token;
 
-  test("a 429 falls back to the next model", () => {
-    const busy = () => new Response("rate limited", { status: 429, headers: { "retry-after": "7" } });
+    return text;
+  };
 
-    return withGroq(
-      (body) => (body.model === "qwen/qwen3.8-27b" ? groqReply("From qwen [2].")() : busy()),
+  test("streams the answer from the first model", () =>
+    withGroq(
+      () => groqStream("It is ", "25 days", " [1]."),
       async (calls) => {
-        expect((await answer("Q?", hits)).text).toBe("From qwen [2].");
+        expect(await collect(await startAnswer("How much leave?", hits))).toBe("It is 25 days [1].");
+
+        const body = JSON.parse(calls[0]!.body as string);
+
+        expect(body.model).toBe("openai/gpt-oss-120b");
+        expect(body.stream).toBe(true);
+      },
+    ));
+
+  test("a 429 falls back to the next model", () =>
+    withGroq(
+      (body) => (body.model === "qwen/qwen3.8-27b" ? groqStream("From qwen [2].") : groqBusy(7)),
+      async (calls) => {
+        expect(await collect(await startAnswer("Q?", hits))).toBe("From qwen [2].");
         expect(calls.map((call) => JSON.parse(call.body as string).model)).toEqual([
           "openai/gpt-oss-120b",
           "openai/gpt-oss-20b",
           "qwen/qwen3.8-27b",
         ]);
       },
-    );
-  });
+    ));
 
   test("all models busy gives the soonest retry time", () => {
     let retry = 40;
 
     return withGroq(
-      () => new Response("rate limited", { status: 429, headers: { "retry-after": String((retry -= 10)) } }),
+      () => groqBusy((retry -= 10)),
       async () => {
-        const error = await answer("Q?", hits).catch((e: unknown) => e);
+        const error = await startAnswer("Q?", hits).catch((e: unknown) => e);
 
         expect(error).toBeInstanceOf(GroqBusyError);
         expect((error as GroqBusyError).retryAfter).toBe(10);

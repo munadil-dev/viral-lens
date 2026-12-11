@@ -9,13 +9,13 @@ const titleSchema = z.object({ title: z.string().trim().min(1).max(200) });
 
 const fields = { id: conversations.id, title: conversations.title, createdAt: conversations.createdAt };
 
-function ownedBy(req: Request) {
+export function ownedBy(req: Request) {
   const id = z.uuid().safeParse(req.params.id);
 
   return id.success ? and(eq(conversations.id, id.data), eq(conversations.userId, req.userId!)) : undefined;
 }
 
-function notFound(res: Response) {
+export function notFound(res: Response) {
   res.status(404).json({ error: "Not found" });
 }
 

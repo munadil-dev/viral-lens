@@ -17,3 +17,11 @@ export const loginEmailLimit = rateLimit({
   skipSuccessfulRequests: true,
   keyGenerator: (req) => String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254),
 });
+
+export const chatLimit = rateLimit({
+  ...shared,
+  windowMs: 5 * 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => req.userId!,
+  message: { error: "Too many questions, try again in a few minutes" },
+});

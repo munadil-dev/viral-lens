@@ -1,8 +1,8 @@
 import type { Citation } from "../db/schema";
-import { ANSWER_MODELS, complete } from "../groq";
+import { ANSWER_MODELS, stream } from "../groq";
 import type { search } from "./search";
 
-type Hit = Awaited<ReturnType<typeof search>>[number];
+export type Hit = Awaited<ReturnType<typeof search>>[number];
 
 export const NOT_FOUND = "Not found in your documents.";
 
@@ -71,12 +71,6 @@ export function cite(text: string, hits: Hit[]): { text: string; citations: Cita
   return { text: cleaned.trim(), citations };
 }
 
-export async function answer(question: string, hits: Hit[]) {
-  if (!isGrounded(hits)) return { text: NOT_FOUND, citations: [] };
-
-  const reply = await complete(ANSWER_MODELS, buildMessages(question, hits), MAX_ANSWER_TOKENS);
-
-  if (!reply) throw new Error("Groq returned no answer");
-
-  return cite(reply, hits);
+export function startAnswer(question: string, hits: Hit[], signal?: AbortSignal) {
+  return stream(ANSWER_MODELS, buildMessages(question, hits), MAX_ANSWER_TOKENS, signal);
 }

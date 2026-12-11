@@ -27,9 +27,14 @@ export async function signup(base: string) {
   return res.headers.get("set-cookie")!.split(";")[0]!;
 }
 
-type GroqBody = { model: string; messages: { content: string }[] };
+export function restoreKey(key: string | undefined) {
+  if (key === undefined) delete process.env.GROQ_API_KEY;
+  else process.env.GROQ_API_KEY = key;
+}
 
-export async function withGroq(reply: (body: GroqBody) => Response, run: (calls: RequestInit[]) => Promise<void>) {
+type GroqBody = { model: string; stream: boolean; messages: { content: string }[] };
+
+export async function withGroq(reply: (body: GroqBody) => Response | Promise<Response>, run: (calls: RequestInit[]) => Promise<void>) {
   const realFetch = globalThis.fetch;
   const calls: RequestInit[] = [];
   const previousKey = process.env.GROQ_API_KEY;
@@ -48,6 +53,17 @@ export async function withGroq(reply: (body: GroqBody) => Response, run: (calls:
     await run(calls);
   } finally {
     spy.mockRestore();
-    process.env.GROQ_API_KEY = previousKey;
+    restoreKey(previousKey);
   }
 }
+
+export const groqJson = (content: string) => Response.json({ choices: [{ message: { content } }] });
+
+export function groqStream(...pieces: string[]) {
+  const events = pieces.map((content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`);
+
+  return new Response([...events, "data: [DONE]\n\n"].join(""), { headers: { "content-type": "text/event-stream" } });
+}
+
+export const groqBusy = (retryAfter: number) =>
+  new Response("rate limited", { status: 429, headers: { "retry-after": String(retryAfter) } });
