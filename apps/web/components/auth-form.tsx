@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { apiError } from "@/lib/api";
 
 type Mode = "login" | "signup";
 
@@ -56,9 +57,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       return;
     }
 
-    const body = await res?.json().catch(() => null);
-
-    setError(body?.error ?? "Something went wrong, try again");
+    setError(await apiError(res));
     setPending(false);
   }
 
