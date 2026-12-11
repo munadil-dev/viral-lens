@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "check:embeddings": "bun src/scripts/check-embeddings.ts",
     "test": "bun --env-file=../../.env test",
+    "eval": "bun --env-file=../../.env src/eval/eval.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun --env-file=../../.env src/db/migrate.ts"
   },
