@@ -10,11 +10,11 @@ export type Conversation = { id: string; title: string };
 
 export const DEFAULT_TITLE = "New chat";
 
-export async function ask(conversationId: string, question: string, onDelta: (text: string) => void) {
+export async function ask(conversationId: string, question: string, documentIds: string[], onDelta: (text: string) => void) {
   const res = await fetch(`/api/conversations/${conversationId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, documentIds: documentIds.length ? documentIds : undefined }),
   }).catch(() => null);
 
   if (!res?.ok || !res.body) throw new Error(await apiError(res));

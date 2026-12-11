@@ -23,6 +23,8 @@ const EXTENSIONS = [".pdf", ".docx", ".txt", ".md"];
 const MAX_BYTES = 20 * 1024 * 1024;
 const POLL_MS = 2000;
 
+export const isReady = (doc: DocumentItem) => doc.current?.status === "ready";
+
 const extensionOf = (name: string) => name.slice(name.lastIndexOf(".")).toLowerCase();
 
 function fileProblem(file: File, extension?: string) {
@@ -33,7 +35,14 @@ function fileProblem(file: File, extension?: string) {
   if (file.size > MAX_BYTES) return `${file.name} is larger than 20MB`;
 }
 
-export function DocumentsSidebar({ onDeleted }: { onDeleted: () => void }) {
+type Props = {
+  selected: string[];
+  onToggle: (id: string) => void;
+  onDocuments: (documents: DocumentItem[]) => void;
+  onDeleted: () => void;
+};
+
+export function DocumentsSidebar({ selected, onToggle, onDocuments, onDeleted }: Props) {
   const [documents, setDocuments] = useState<DocumentItem[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,6 +60,10 @@ export function DocumentsSidebar({ onDeleted }: { onDeleted: () => void }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (documents) onDocuments(documents);
+  }, [documents, onDocuments]);
 
   const processing = documents?.some((doc) => doc.current?.status === "processing" || doc.pending?.status === "processing");
 
@@ -155,7 +168,15 @@ export function DocumentsSidebar({ onDeleted }: { onDeleted: () => void }) {
         )}
 
         {documents?.map((doc) => (
-          <DocumentRow key={doc.id} doc={doc} busy={busy} onReplace={(file) => replace(doc, file)} onDelete={() => remove(doc)} />
+          <DocumentRow
+            key={doc.id}
+            doc={doc}
+            busy={busy}
+            selected={selected.includes(doc.id)}
+            onToggle={() => onToggle(doc.id)}
+            onReplace={(file) => replace(doc, file)}
+            onDelete={() => remove(doc)}
+          />
         ))}
       </div>
     </section>
@@ -186,11 +207,15 @@ function VersionStatus({ version, label }: { version: Version; label?: string })
 function DocumentRow({
   doc,
   busy,
+  selected,
+  onToggle,
   onReplace,
   onDelete,
 }: {
   doc: DocumentItem;
   busy: boolean;
+  selected: boolean;
+  onToggle: () => void;
   onReplace: (file: File) => void;
   onDelete: () => void;
 }) {
@@ -199,7 +224,18 @@ function DocumentRow({
   return (
     <div className="space-y-1.5 rounded-lg border p-3">
       <div className="flex items-start gap-2">
-        <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        {isReady(doc) ? (
+          <input
+            type="checkbox"
+            aria-label={`Ask only about ${doc.name}`}
+            title="Limit questions to the checked documents"
+            checked={selected}
+            onChange={onToggle}
+            className="mt-0.5 size-4 shrink-0 accent-primary"
+          />
+        ) : (
+          <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        )}
 
         <p className="min-w-0 flex-1 truncate text-sm font-medium" title={doc.name}>
           {doc.name}
