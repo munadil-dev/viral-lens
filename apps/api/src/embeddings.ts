@@ -34,3 +34,11 @@ export async function embed(texts: string[]): Promise<number[][]> {
 
   return output.tolist() as number[][];
 }
+
+const QUERY_PREFIX = "Represent this sentence for searching relevant passages: ";
+
+export async function embedQuery(query: string) {
+  const [vector] = await embed([QUERY_PREFIX + query]);
+
+  return vector!;
+}
