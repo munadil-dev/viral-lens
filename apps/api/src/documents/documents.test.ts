@@ -1,11 +1,11 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { asc, count, eq, inArray } from "drizzle-orm";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { db } from "../db";
 import { chunks, documents, documentVersions } from "../db/schema";
-import { signup as signupAt, startTestServer } from "../test-server";
+import { signup as signupAt, startTestServer, withGroq } from "../test-server";
 import { MAX_UPLOAD_BYTES } from "./documents.routes";
 
 const base = await startTestServer();
@@ -126,29 +126,6 @@ async function tablePdf() {
   );
 
   return Buffer.from(await doc.save());
-}
-
-async function withGroq(reply: () => Response, run: (calls: RequestInit[]) => Promise<void>) {
-  const realFetch = globalThis.fetch;
-  const calls: RequestInit[] = [];
-  const previousKey = process.env.GROQ_API_KEY;
-
-  process.env.GROQ_API_KEY = "test-key";
-
-  const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request, init?: RequestInit) => {
-    if (!String(input).startsWith("https://api.groq.com/")) return realFetch(input, init);
-
-    calls.push(init!);
-
-    return reply();
-  }) as typeof fetch);
-
-  try {
-    await run(calls);
-  } finally {
-    spy.mockRestore();
-    process.env.GROQ_API_KEY = previousKey;
-  }
 }
 
 async function summaryOf(versionId: string) {
