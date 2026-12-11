@@ -1,9 +1,17 @@
-import { AutoTokenizer, pipeline } from "@huggingface/transformers";
+import { existsSync } from "node:fs";
+
+import { AutoTokenizer, env, pipeline } from "@huggingface/transformers";
 
 export const EMBEDDING_DIM = 384;
 
-const MODEL = "Xenova/bge-small-en-v1.5";
-const MODEL_REVISION = "ea104dacec62c0de699686887e3f920caeb4f3e3";
+export const MODEL = "Xenova/bge-small-en-v1.5";
+export const MODEL_REVISION = "ea104dacec62c0de699686887e3f920caeb4f3e3";
+export const MODEL_DIR = `${import.meta.dir}/../models/`;
+
+if (existsSync(MODEL_DIR)) {
+  env.localModelPath = MODEL_DIR;
+  env.allowRemoteModels = false;
+}
 
 function cached<T>(load: () => Promise<T>) {
   let value: Promise<T> | undefined;
