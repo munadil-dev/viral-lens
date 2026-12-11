@@ -199,4 +199,37 @@ describe("chat", async () => {
       },
     );
   }, 60_000);
+
+  test("another user's document ids find nothing and reach no model", () =>
+    withGroq(
+      () => groqStream("You get 25 days [1]."),
+      async (calls) => {
+        const theirs = await newConversation(stranger);
+        const { events } = await ask(stranger, theirs, { question: "How much paid annual leave do employees get?", documentIds: [handbookId] });
+
+        expect(calls).toHaveLength(0);
+        expect(events.at(-1)!.data.answer).toMatchObject({ content: NOT_FOUND, citations: [] });
+      },
+    ), 60_000);
+
+  test("after a v2 upload the answer uses v2 values only", async () => {
+    const policy = (days: number) => `# Remote work\n\nStaff may work remotely up to ${days} days per month with manager approval.`;
+    const v1 = await uploadReady(owner, "remote.md", policy(4));
+    const v2 = await uploadReady(owner, "remote.md", policy(8));
+
+    expect(v2).toBe(v1);
+
+    await withGroq(
+      (body) => (body.stream ? groqStream("Up to 8 days per month [1].") : groqJson("unused")),
+      async (calls) => {
+        const fresh = await newConversation(owner);
+        const { events } = await ask(owner, fresh, { question: "How many remote work days per month?", documentIds: [v2] });
+        const prompt = JSON.parse(calls[0]!.body as string).messages[1].content as string;
+
+        expect(prompt).toContain("up to 8 days");
+        expect(prompt).not.toContain("up to 4 days");
+        expect(events.at(-1)!.data.answer.citations[0].text).toContain("up to 8 days");
+      },
+    );
+  }, 60_000);
 });
