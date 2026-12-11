@@ -71,7 +71,7 @@ async function answer(question: string, hits: Hit[]): Promise<Answer> {
 }
 
 const normalize = (text: string) =>
-  text.toLowerCase().replace(/\s+/g, " ").replace(/(\d),(\d)/g, "$1$2").replace(/ %/g, "%");
+  text.toLowerCase().replace(/\s+/g, " ").replace(/[\u2010-\u2015]/g, "-").replace(/(\d),(\d)/g, "$1$2").replace(/ %/g, "%");
 
 const mentions = (text: string, expected: string) => expected.split("|").some((e) => text.includes(normalize(e)));
 

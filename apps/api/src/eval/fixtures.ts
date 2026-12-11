@@ -212,7 +212,7 @@ export const QUESTIONS: Question[] = [
   { kind: "answerable", doc: "policy", fact: "hotel", q: "What is the hotel limit per night in a major city?", expect: ["180"] },
   { kind: "answerable", doc: "policy", fact: "claims", q: "How long do I have to submit an expense claim?", expect: ["30 days"] },
   { kind: "answerable", doc: "policy", fact: "passwords", q: "What is the minimum password length?", expect: ["14"] },
-  { kind: "answerable", doc: "policy", fact: "notice", q: "What notice period do managers have after probation?", expect: ["3 months|three months"] },
+  { kind: "answerable", doc: "policy", fact: "notice", q: "What notice period do managers have after probation?", expect: ["3 months|3-month|three months|three-month"] },
   { kind: "answerable", doc: "policy", fact: "learning", q: "How big is the yearly training budget?", expect: ["1000"] },
   { kind: "table", doc: "report", fact: "regions", q: "How many shipments did the North region deliver in Q3?", expect: ["1402"] },
   { kind: "table", doc: "report", fact: "regions", q: "Which region had the most shipments in Q4?", expect: ["East"] },
